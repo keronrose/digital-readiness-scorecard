@@ -1,8 +1,14 @@
+![Keron Rose – Readiness Scorecard](cover.svg)
+
 # Digital Readiness Scorecard
 
 A free, self-hosted WordPress assessment by [Keron Rose](https://keronrose.com/). It helps business owners understand where their website, search and AI visibility, customer journey, and operations stand.
 
 [Download the installable WordPress ZIP](https://github.com/keronrose/digital-readiness-scorecard/raw/refs/heads/main/digital-readiness-scorecard.zip) · [Try the assessment](https://keronrose.com/2027-digital-readiness-scorecard/)
+
+![The original assessment on KeronRose.com](screenshot.jpg)
+
+[Staging checklist](VERIFY.md) · [Report a vulnerability](SECURITY.md) · [Contribute](CONTRIBUTING.md) · [Website case study](https://github.com/keronrose/keronrose-website)
 
 ## Installation
 
