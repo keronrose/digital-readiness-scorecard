@@ -1,0 +1,33 @@
+name: Publish scorecard 2.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/scorecard-2.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'keronrose/digital-readiness-scorecard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish the tested WordPress package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v2.0.0 >/dev/null 2>&1; then exit 0; fi
+          curl --fail --silent --show-error 'https://keronrose.com/scorecard-public-92V2mTKM/Scorecard-v2-release.zip' -o "$RUNNER_TEMP/build.zip"
+          echo "1ef3c300f4db4c0c6d6bd65f46d1b7af6a5c0cc0d3181f59d4a37a3ec7ec3859  $RUNNER_TEMP/build.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/build.zip" -d "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP"/Scorecard-v2-release/* .
+          for file in *.php; do php -l "$file"; done
+          node --check form.js
+          unzip -t digital-readiness-scorecard.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- *.php *.js *.css *.md digital-readiness-scorecard.zip
+          git diff --cached --quiet || git commit -m 'Release Digital Readiness Scorecard 2.0.0'
+          git push origin HEAD:main
+          gh release create v2.0.0 digital-readiness-scorecard.zip --target "$(git rev-parse HEAD)" --latest --title 'Digital Readiness Scorecard 2.0.0' --notes 'Eight weighted areas, competitor and market research, adaptive questions, answer review, private report links, PDF support, email and three ways to discuss results. Install digital-readiness-scorecard.zip in WordPress. See README for configuration and PDF requirements.'
