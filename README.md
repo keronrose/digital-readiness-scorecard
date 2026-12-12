@@ -1,51 +1,21 @@
-![Keron Rose – Readiness Scorecard](cover.svg)
+# Digital Readiness Scorecard 2.0
 
-# Digital Readiness Scorecard
+A WordPress assessment for digital marketing and ecommerce by Keron Rose. It explains what customers can discover, where the buying process breaks down and what the business can measure.
 
-A free, self-hosted WordPress assessment by [Keron Rose](https://keronrose.com/). It helps business owners understand where their website, search and AI visibility, customer journey, and operations stand.
+[Try the scorecard](https://keronrose.com/2027-digital-readiness-scorecard/) · [Download the WordPress plugin](https://github.com/keronrose/digital-readiness-scorecard/releases/latest/download/digital-readiness-scorecard.zip)
 
-[Download the installable WordPress ZIP](https://github.com/keronrose/digital-readiness-scorecard/raw/refs/heads/main/digital-readiness-scorecard.zip) · [Try the assessment](https://keronrose.com/2027-digital-readiness-scorecard/)
+## Install
 
-![The original assessment on KeronRose.com](screenshot.jpg)
+Upload digital-readiness-scorecard.zip under Plugins → Add New → Upload Plugin. Activate it, review the draft page and publish it over HTTPS. Keep the existing plugin directory when upgrading. Back up your database first. Use the generated page for [kr_readiness]. Clear page caches after updates. Use a modern browser, PHP 7.4+ and working WordPress email and scheduled tasks.
 
-[Staging checklist](VERIFY.md) · [Report a vulnerability](SECURITY.md) · [Contribute](CONTRIBUTING.md) · [Website case study](https://github.com/keronrose/keronrose-website)
+## Scoring
 
-## Installation
+The eight areas are market research (15%), competitors (10%), website (15%), search and AI discovery (15%), content (10%), distribution (10%), commerce (15%) and analytics and automation (10%). Each area uses known points divided by possible known points. The weighted result needs at least 60% coverage and evidence in every area. Below 85% coverage it is provisional. Unknowns are excluded. Critical findings are separate. The bands start at 0, 20, 40, 60 and 80. These are self-reported results, not industry percentiles. Historical 2027.2 scores remain separate from 2027.3.
 
-1. Download **digital-readiness-scorecard.zip** from the link above.
-2. In WordPress, go to **Plugins → Add Plugin → Upload Plugin**. Upload the ZIP and activate it.
-3. Open the draft **2027 Digital Readiness Scorecard** under **Pages**. Preview it while signed in, then publish it when ready. Keep the `[kr_readiness]` shortcode on that page.
-4. Open **Readiness reports** in the admin menu to view results. Draft preview submissions appear under **Draft tests**.
+## Configuration and privacy
 
-Use PHP 7.4 or later, HTTPS and a modern browser with JavaScript. The plugin uses WordPress mail for results. Verify delivery after publishing with an address you control.
+Configure krsc_quote_url, krsc_booking_url and krsc_reply_to_email filters for your site. The quote and booking links appear when their destinations exist. Email defaults to the site administrator. The quote URL may receive a service slug. Direct PDF downloads require compatible Dompdf or the supported WPO IPS namespace. Browser printing remains available independently. No PDF library is bundled.
 
-## What it includes
+Readiness reports is restricted to administrators. Submissions contain contact details, answers and optional consent flags. Saved drafts contain answer indexes for seven days. Anyone with the private report link can access the report for 90 days. Keep third-party tracking off private views. Configure your privacy notice, mail transport and data retention before launch. Automatic deletion is off by default. The optional CRM integration requires the separate krq_hs adapter and explicit consent. Activity counts track unique attempts per event, not unique people. Email accepted means WordPress accepted the request, not confirmed delivery.
 
-- Questions that adapt to the respondent’s business and customer journey
-- Category scores with an explanation of the points and gaps
-- Printable reports and automatic result emails
-- An administrator dashboard with aggregate and individual results
-
-## Branding and follow-up links
-
-The plugin uses your WordPress site name for branding. Replies default to the **Administration Email Address** under **Settings → General**. The optional contact and booking links appear once configured. Add these filters to a site-specific plugin and use your own destinations.
-
-```php
-add_filter('krsc_contact_url', function () {
-    return home_url('/contact/');
-});
-add_filter('krsc_booking_url', function () {
-    return home_url('/book/');
-});
-add_filter('krsc_reply_to_email', function () {
-    return 'hello@example.com';
-});
-```
-
-## Submission data
-
-Names, emails, optional company names and answers are stored in your WordPress database. In-progress answers and contact fields are held in the browser’s session storage. Review your privacy notice, data retention and mail setup before collecting responses. Deactivating or deleting the plugin through WordPress leaves the submission table intact.
-
-## License
-
-[GPL-2.0-or-later](./LICENSE).
+[Verification](VERIFY.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · GPL-2.0-or-later

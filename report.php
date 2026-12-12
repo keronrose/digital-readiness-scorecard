@@ -1,42 +1,26 @@
 <?php
-defined('ABSPATH') || exit;
-add_action('admin_menu',function(){add_menu_page('Readiness reports','Readiness reports','manage_options','kr-readiness','krsc_reports','dashicons-chart-bar',57);});
-function krsc_reports(){
-    if(!current_user_can('manage_options')) return;
-    global $wpdb; $table=krsc_table(); $url=admin_url('admin.php?page=kr-readiness');
-    echo '<div class="wrap"><h1>Digital readiness reports</h1>';
-    $id=absint($_GET['assessment']??0);
-    if($id){
-        $row=$wpdb->get_row($wpdb->prepare("SELECT * FROM $table WHERE id=%d",$id));
-        echo '<p><a href="'.esc_url($url).'">← All assessments</a></p>';
-        if(!$row){echo '<p>Assessment unavailable.</p></div>';return;}
-        $r=json_decode($row->payload,true);
-        echo '<h2>'.esc_html($row->name).'</h2><p>'.esc_html(implode(' · ',array_filter(array($row->company,$row->email,$row->created.' UTC',$row->version)))).'</p><p><strong>'.($row->score==255?'Awaiting evidence':(int)$row->score.'% · '.esc_html(krsc_band($row->score))).'</strong> · Critical findings: '.(int)$row->critical.' · Assistance: '.esc_html($row->help_choice?:'Undecided').'</p>';
-        foreach($r['profile'] as $k=>$v) echo '<p><strong>'.esc_html(ucfirst($k)).'</strong> '.esc_html($v).'</p>';
-        echo '<h2>Individual answers</h2><table class="widefat striped"><thead><tr><th>Question</th><th>Answer</th><th>Finding</th><th>Action</th></tr></thead><tbody>';
-        foreach($r['items'] as $i) echo '<tr><td>'.esc_html($i['question']).'</td><td>'.esc_html($i['answer']).'</td><td>'.esc_html($i['status']).'</td><td>'.esc_html($i['action']).'</td></tr>';
-        echo '</tbody></table></div>';return;
-    }
-    $scope=sanitize_key($_GET['scope']??'live');if(!in_array($scope,array('live','preview','all'),true))$scope='live';
-    $where=$scope==='all'?'1=1':$wpdb->prepare('mode=%s',$scope);
-    $tot=$wpdb->get_row("SELECT COUNT(*) n,AVG(NULLIF(score,255)) average_score,SUM(critical>0) flagged,SUM(help_choice='yes') interested FROM $table WHERE $where");
-    echo '<p>Completed submissions, category performance and the capabilities respondents most often need to improve.</p><p>';
-    foreach(array('live'=>'Live submissions','preview'=>'Draft tests','all'=>'All records') as $key=>$label)echo '<a class="button" href="'.esc_url(add_query_arg('scope',$key,$url)).'">'.esc_html($label).'</a> ';
-    echo '</p><h2>'.esc_html(ucfirst($scope)).' results</h2><p><strong>'.(int)$tot->n.'</strong> completed · Average score <strong>'.($tot->average_score!==null?round($tot->average_score,1).'%':'—').'</strong> · With critical issues <strong>'.(int)$tot->flagged.'</strong> · Requested assistance options <strong>'.(int)$tot->interested.'</strong></p>';
-    $cats=array();$gaps=array();$cursor=0;
-    do{
-        $batch=$wpdb->get_results($wpdb->prepare("SELECT id,payload FROM $table WHERE $where AND id>%d ORDER BY id LIMIT 100",$cursor));
-        foreach($batch as $b){$cursor=$b->id;$r=json_decode($b->payload,true);
-            foreach($r['scores'] as $g=>$s){if(!isset($cats[$g]))$cats[$g]=array(0,0);$cats[$g][0]+=$s;$cats[$g][1]++;}
-            foreach($r['items'] as $i)if(in_array($i['status'],array('Critical','High priority','Verify now'),true)){$q=$i['question'];$gaps[$q]=($gaps[$q]??0)+1;}
-        }
-    }while(count($batch)===100);
-    if($cats){echo '<h2>Average category scores</h2><table class="widefat striped"><tbody>';foreach($cats as $g=>$s)echo '<tr><td>'.esc_html($g).'</td><td>'.round($s[0]/$s[1],1).'%</td><td>'.$s[1].' assessed</td></tr>';echo '</tbody></table>';}
-    if($gaps){arsort($gaps);echo '<h2>Most frequent priority gaps and verification needs</h2><ol>';foreach(array_slice($gaps,0,8,true) as $q=>$n)echo '<li>'.esc_html($q).' <b>('.(int)$n.')</b></li>';echo '</ol>';}
-    $p=max(1,absint($_GET['paged']??1));$rows=$wpdb->get_results($wpdb->prepare("SELECT id,created,name,email,company,score,critical,help_choice FROM $table WHERE $where ORDER BY id DESC LIMIT 25 OFFSET %d",25*($p-1)));
-    echo '<h2>Individual assessments</h2><table class="widefat striped"><thead><tr><th>Date (UTC)</th><th>Name</th><th>Email</th><th>Company</th><th>Score</th><th>Critical issues</th><th>Assistance</th></tr></thead><tbody>';
-    foreach($rows as $row)echo '<tr><td>'.esc_html($row->created).'</td><td><a href="'.esc_url(add_query_arg('assessment',$row->id,$url)).'">'.esc_html($row->name).'</a></td><td>'.esc_html($row->email).'</td><td>'.esc_html($row->company).'</td><td>'.($row->score==255?'Awaiting evidence':(int)$row->score.'%').'</td><td>'.(int)$row->critical.'</td><td>'.esc_html($row->help_choice?:'Undecided').'</td></tr>';
-    if(!$rows)echo '<tr><td colspan="7">No completed assessments in this view.</td></tr>';
-    echo '</tbody></table><p>';if($p>1)echo '<a href="'.esc_url(add_query_arg(array('scope'=>$scope,'paged'=>$p-1),$url)).'">Previous</a> ';
-    if(25*$p<$tot->n)echo '<a href="'.esc_url(add_query_arg(array('scope'=>$scope,'paged'=>$p+1),$url)).'">Next</a>';echo '</p></div>';
-}
+defined('ABSPATH')||exit;
+add_action('admin_menu',function(){add_menu_page('Readiness reports','Readiness reports','manage_options','kr-readiness','krsc_reports','dashicons-chart-bar');});
+function ds2_records(){global $wpdb;$t=krsc_table();$mode=($_GET['mode']??'')==='preview'?'preview':'live';$last=PHP_INT_MAX;
+ do{$rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE mode=%s AND id<%d ORDER BY id DESC LIMIT 100",$mode,$last));foreach($rows as $x){$last=$x->id;$r=json_decode($x->payload,true);$date=substr($x->created,0,10);
+ if(!empty($_GET['from'])&&$date<$_GET['from']||!empty($_GET['until'])&&$date>$_GET['until'])continue;
+ foreach(['model','industry','country','version','search'] as $key){$v=sanitize_text_field(wp_unslash($_GET[$key]??''));$value=$key==='search'?"$x->name $x->company $x->email":($key==='version'?$x->version:($r['profile'][$key]??''));if($v!==''&&stripos($value,$v)===false)continue 2;}
+ yield [$x,$r];}}while(count($rows)===100);}
+function ds2_delete($x){global $wpdb;$wpdb->delete(ds2_events(),['visitor'=>ds2_hash($x->receipt)]);$wpdb->delete(krsc_table(),['id'=>$x->id]);}
+add_action('ds2_clean',function(){global $wpdb;$days=(int)get_option('ds2_retention');if($days<90)return;$cut=gmdate('Y-m-d H:i:s',time()-$days*86400);foreach($wpdb->get_results($wpdb->prepare('SELECT id,receipt FROM '.krsc_table().' WHERE created<%s AND version=%s LIMIT 500',$cut,DS2_VER)) as $row)ds2_delete($row);$wpdb->query($wpdb->prepare('DELETE FROM '.ds2_events().' WHERE created<%s',$cut));});
+add_action('admin_post_ds2_manage',function(){global $wpdb;if(!current_user_can('manage_options'))wp_die('Restricted');check_admin_referer('ds2_manage');nocache_headers();$op=$_POST['task']??'';
+ if($op==='csv'){header('Content-Type: text/csv; charset=UTF-8');header('Content-Disposition: attachment; filename=readiness.csv');$f=fopen('php://output','w');fputcsv($f,array_merge(['UTC','Version','Name','Email','Company','Score','Critical','Coverage','Model','Industry','Country','Research opt-in','CRM opt-in'],array_keys(ds2_pillars())));
+ foreach(ds2_records() as [$x,$r]){$line=[$x->created,$x->version,$x->name,$x->email,$x->company,$x->score>100?'':$x->score,$x->critical,$r['coverage']??'',$r['profile']['model']??'',$r['profile']['industry']??'',$r['profile']['country']??'',(int)!empty($r['research']),(int)!empty($r['crm'])];foreach(ds2_pillars() as $k=>$_)$line[]=$r['parts'][$k]['score']??'';fputcsv($f,array_map(function($v){return preg_match('/^[\s\x00-\x1f]*[=+@-]/u',$v)?"'".$v:$v;},$line));}exit;}
+ if($op==='settings'){update_option('ds2_crm',!empty($_POST['crm']));$days=absint($_POST['days']);update_option('ds2_retention',$days?max(90,$days):0);}
+ if($op==='delete'||$op==='pdf'){$x=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.krsc_table().' WHERE id=%d',absint($_POST['id'])));if($x&&$op==='delete'&&!empty($_POST['confirm']))ds2_delete($x);elseif($x&&$op==='pdf'&&$x->version===DS2_VER)ds2_binary(json_decode($x->payload,true));}
+ wp_safe_redirect(admin_url('admin.php?page=kr-readiness'));exit;});
+function ds2_adminform($args=[]){echo '<form method="post" action="'.esc_url(add_query_arg($args,admin_url('admin-post.php'))).'"><input type="hidden" name="action" value="ds2_manage">';wp_nonce_field('ds2_manage');}
+function krsc_reports(){global $wpdb;if(!current_user_can('manage_options'))return;$url=admin_url('admin.php?page=kr-readiness');echo '<div class="wrap"><h1>Digital readiness reports</h1>';
+ if($id=absint($_GET['assessment']??0)){$x=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.krsc_table().' WHERE id=%d',$id));if(!$x)return;$r=json_decode($x->payload,true);echo '<p><a href="'.esc_url($url).'">All reports</a></p><h2>'.esc_html("$x->name · $x->company · $x->email · $x->version").'</h2>';ds2_adminform();echo '<input type="hidden" name="id" value="'.$id.'">';if($x->version===DS2_VER&&ds2_pdf_class())echo '<button class="button" name="task" value="pdf">Download PDF</button> ';echo '<label><input type="checkbox" name="confirm"> Confirm permanent deletion</label> <button name="task" value="delete">Delete this record</button></form>';
+ if($x->version===DS2_VER){echo '<p>'.esc_html(implode(' · ',$r['profile'])).'</p><p>'.esc_html(implode(', ',$wpdb->get_col($wpdb->prepare('SELECT event FROM '.ds2_events().' WHERE visitor=%s',ds2_hash($x->receipt))))).'</p>'.ds2_render($r,true);}else echo '<pre style="white-space:pre-wrap">'.esc_html(wp_json_encode($r,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';echo '</div>';return;}
+ $args=[];echo '<form><input type="hidden" name="page" value="kr-readiness"><select name="mode"><option>live</option><option '.selected($_GET['mode']??'','preview',false).'>preview</option></select>';$args['mode']=sanitize_key($_GET['mode']??'live');foreach(['search','from','until','model','country','industry','version'] as $k){$args[$k]=sanitize_text_field(wp_unslash($_GET[$k]??''));echo '<label> '.ucfirst($k).' <input size="10" type="'.(in_array($k,['from','until'])?'date':'text').'" name="'.$k.'" value="'.esc_attr($args[$k]).'"></label>';}echo '<button class="button">Filter</button></form>';ds2_adminform($args);echo '<button class="button" name="task" value="csv">Export filtered CSV</button></form>';
+ $n=$opt=0;$scores=$time=$coverage=$parts=$gaps=$consented=[];$html='';$offset=max(0,(absint($_GET['pg']??1)-1)*50);foreach(ds2_records() as [$x,$r]){if($x->version===DS2_VER){$coverage[]=$r['coverage'];$time[]=$r['elapsed'];if($r['score']!==null){$scores[]=$r['score'];if($r['research'])$consented[]=$r['score'];}foreach($r['parts'] as $p)if($p['score']!==null)$parts[$p['name']][]=$p['score'];foreach($r['gaps'] as $i){$label=$r['items'][$i]['question'];$gaps[$label]=1+($gaps[$label]??0);}}
+ if($n++<$offset||$n>$offset+50)continue;$html.='<tr><td><a href="'.esc_url($url.'&assessment='.$x->id).'">'.esc_html($x->name).'</a></td>';foreach([$x->created,$x->company,$x->email,$x->version,$x->score>100?'—':$x->score.'%',$x->critical] as $v)$html.='<td>'.esc_html($v).'</td>';$html.='</tr>';}
+ $avg=function($a){return $a?round(array_sum($a)/count($a),1).'%':'—';};sort($time);arsort($gaps);echo '<h2>'.$n.' records · Filtered 2.0 results</h2><p>'.count($scores).' rated · Mean score '.$avg($scores).' · Coverage '.$avg($coverage).' · Median attempt time '.($time?round(($time[(int)floor((count($time)-1)/2)]+$time[(int)floor(count($time)/2)])/120,1).' min':'—').'</p>';if(count($consented)>=5)echo '<p>Research opt-ins with ratings · '.count($consented).' · '.$avg($consented).'</p>';foreach($parts as $label=>$a)echo esc_html($label).' <b>'.$avg($a).'</b> &nbsp; ';echo '<details><summary>Most common gaps</summary>';foreach(array_slice($gaps,0,10,true) as $label=>$cnt)echo '<p>'.esc_html($label).' ('.$cnt.')</p>';echo '</details><h2>All live attempts · 2.0</h2>';
+ $events=$wpdb->get_results('SELECT event,COUNT(*) n FROM '.ds2_events().' GROUP BY event',OBJECT_K);$count=function($k)use($events){return $events[$k]->n??0;};foreach(['start','complete','quote','email','book','mail-ok','crm-ok'] as $k)echo esc_html($k).' <b>'.$count($k).'</b> &nbsp; ';echo '<p>Reached each section · ';foreach(ds2_pillars() as $k=>$p)echo esc_html($p[0]).' '.$count('area-'.$k).' &nbsp; ';echo '</p><table class="widefat striped"><tr><th>Name</th><th>Date UTC</th><th>Company</th><th>Email</th><th>Version</th><th>Score</th><th>Critical issues</th></tr>'.$html.'</table>';for($i=1;$i<=ceil($n/50);$i++)echo '<a href="'.esc_url(add_query_arg($args+['pg'=>$i],$url)).'"> '.$i.' </a>';
+ echo '<details><summary>Data settings</summary>';ds2_adminform();echo '<label><input type="checkbox" name="crm" '.checked(get_option('ds2_crm'),1,false).'> Offer optional CRM follow-up when connected</label><p>Delete version 2 records and activity after <input type="number" min="0" name="days" value="'.absint(get_option('ds2_retention')).'"> days (0 keeps records, minimum 90)</p><button name="task" value="settings">Save settings</button></form></details></div>';}

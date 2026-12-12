@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Digital Readiness Scorecard
  * Description: The 2027 digital readiness assessment and private reporting dashboard.
- * Version: 1.2.11
+ * Version: 2.0.0
  * Requires PHP: 7.4
  * Author: Keron Rose
  * Author URI: https://keronrose.com/
@@ -137,38 +137,39 @@ function krsc_choice(){
     $wpdb->update(krsc_table(),array('help_choice'=>$value),array('receipt'=>$receipt)); wp_send_json_success();
 }
 foreach(array('krsc_submit','krsc_choice') as $fn){add_action('wp_ajax_'.$fn,$fn);add_action('wp_ajax_nopriv_'.$fn,$fn);}
+require_once __DIR__.'/questions.php';
+require_once __DIR__.'/engine.php';
+require_once __DIR__.'/diagnostic.php';
+require_once __DIR__.'/backend.php';
 add_action('wp_enqueue_scripts',function(){
     if(is_singular() && has_shortcode((string)get_post_field('post_content',get_queried_object_id()),'kr_readiness')){
-        wp_enqueue_style('kr-readiness',plugins_url('style.css',__FILE__),array(),'1.2.8');
-        wp_enqueue_script('kr-readiness',plugins_url('form.js',__FILE__),array(),'1.2.8',true);
+        wp_enqueue_style('kr-readiness',plugins_url('style.css',__FILE__),array(),'2.0.0');
+        wp_enqueue_script('kr-readiness',plugins_url('form.js',__FILE__),array(),'2.0.0',true);
     }
 });
 add_shortcode('kr_readiness',function(){
     ob_start(); ?>
-    <div class="krsc" data-print-css="<?php echo esc_url(plugins_url('report-print.css', __FILE__)); ?>" data-endpoint="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('krsc_form')); ?>">
+    <div class="krsc" data-v2 data-print-css="<?php echo esc_url(plugins_url('report-print.css', __FILE__)); ?>" data-endpoint="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('krsc_form')); ?>">
     <section class="krsc-intro">
       <div class="krsc-cover"><div class="krsc-cover-inner">
         <div class="krsc-lead"><small><?php echo esc_html(get_bloginfo('name')); ?> / Business assessment</small>
           <h1><span>2027</span>Digital readiness<br>scorecard.</h1>
           <p>Can buyers find you, trust what they find and complete a purchase or booking? See where your digital presence holds up and what needs work first.</p>
           <button type="button" data-start>Start my assessment <span aria-hidden="true">↗</span></button>
-          <p class="krsc-facts">Free assessment · 36–46 questions · Printable results<br>Your results appear here and a copy is emailed to you. Name and email required.</p>
+          <p class="krsc-facts">Free assessment · 8 areas · Adaptive questions · Printable results<br>View your results here and receive a private link by email. Name and email required.</p>
         </div>
         <aside class="krsc-specimen" aria-label="Illustrative scorecard"><div class="krsc-spec-head"><strong><?php echo esc_html(get_bloginfo('name')); ?></strong><small>Sample result</small></div>
-          <p class="krsc-scoreline">Digital readiness</p><div class="krsc-number">64<span>%</span></div><strong>Needs work</strong>
+          <p class="krsc-scoreline">Digital readiness</p><div class="krsc-number">64<span>%</span></div><strong>Established</strong>
           <div class="krsc-sample-bars"><div>Website <b>83%</b><progress max="100" value="83"></progress></div><div>Search visibility <b>58%</b><progress max="100" value="58"></progress></div><div>Measurement <b>33%</b><progress max="100" value="33"></progress></div></div>
           <small>Score gap</small><p>Measurement scored lowest. Traffic is recorded, but completed enquiries are not tracked.</p>
         </aside>
       </div></div>
-      <div class="krsc-editorial"><div><small>Inside the assessment</small><h2>Follow your customer’s journey.</h2><p>Answer for the business you run today. The questions adapt to how you sell, where you operate and who manages the work.</p></div>
-      <dl class="krsc-topics"><dt>How customers find you</dt><dd>Brand searches, business listings, AI answers, content research and channels beyond social media.</dd><dt>What happens when they act</dt><dd>Your mobile website, enquiries, bookings, payments, fulfilment and follow-up.</dd><dt>What your business can prove</dt><dd>Analytics, account ownership, tested workflows and the decisions you’ve made from the evidence.</dd></dl></div>
-      <div class="krsc-notes"><details><summary>What will I receive?</summary><p>Your percentage score, category breakdown, your answers and an explanation of the gaps behind your score. Print your scorecard or save it as a PDF. </p></details>
-      <details><summary>What do I need to complete it?</summary><p>Your most recent search audit or analytics report can help you check dates. Choose “I don’t know” for anything you need to verify. Your name and email are required for the assessment record. Company is optional.</p></details>
-      <details><summary>How is readiness scored?</summary><p>Each category with a known maturity answer carries equal weight. Checklists describe your setup. Unknown answers appear separately and do not lower your score. You earn credit for capabilities in place, with additional points for use, testing and improvement. Unknowns appear for verification. A confirmed breakdown in a critical customer journey is flagged first.</p><p>0–39% Critical gaps · 40–69% Needs work · 70–84% Good · 85–100% Strong.</p></details></div>
+      <div class="krsc-editorial"><div><small>Inside the assessment</small><h2>How connected is your digital ecosystem?</h2><p>See where your business is ready for the AI economy and where gaps could cost you visibility, enquiries or sales.</p></div><dl class="krsc-topics"><dt>Your market</dt><dd>Customer demand, competitor websites, search terms and social content.</dd><dt>How buyers find you</dt><dd>Your website, search and AI visibility, content and audience channels.</dd><dt>What happens next</dt><dd>Enquiries, bookings, checkout, measurement and follow-up.</dd></dl></div>
+<div class="krsc-notes"><details><summary>What will I receive?</summary><p>Your report explains your strengths, gaps and unknowns across eight areas. You can print your results or save a PDF. Your email includes a private link valid for 90 days.</p></details><details><summary>What do I need?</summary><p>Answer for your business today. Choose “I don’t know” where you’re unsure. Your name and email are required for the report. Company is optional.</p></details><details><summary>How is readiness scored?</summary><p>Each known answer earns 0–3 points. The report shows each area’s weight. An overall score requires 60% coverage and at least one known answer in each area. Scores below 85% coverage are provisional. Critical issues appear separately.</p><p>0–19% Early stage · 20–39% Foundational · 40–59% Developing · 60–79% Established · 80–100% Advanced</p></details></div>
     </section>
     <form hidden data-form><div class="krsc-top"><small data-section></small><b data-count></b></div><progress aria-label="Assessment progress" max="100" value="0" data-progress></progress><div data-fields></div><p role="alert" data-error></p><div class="krsc-controls"><button type="button" data-back>← Back</button><button type="submit" data-next>Continue →</button></div><input tabindex="-1" autocomplete="off" aria-hidden="true" class="krsc-trap" name="website_field"></form>
     <div data-result tabindex="-1"></div><noscript>Please enable JavaScript to complete the interactive scorecard.</noscript>
-    <script type="application/json" class="krsc-bank"><?php echo wp_json_encode(krsc_bank(),JSON_HEX_TAG|JSON_HEX_AMP); ?></script></div>
+    <script type="application/json" class="krsc-bank"><?php echo wp_json_encode(ds2_config(),JSON_HEX_TAG|JSON_HEX_AMP); ?></script></div>
     <?php return ob_get_clean();
 });
 require_once __DIR__.'/report.php';

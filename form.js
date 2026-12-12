@@ -1,149 +1,43 @@
-(() => {
-  'use strict';
-  document.querySelectorAll('.krsc').forEach(root => {
-    const bank = JSON.parse(root.querySelector('.krsc-bank').textContent);
-    const get = name => root.querySelector('[data-' + name + ']');
-    const form = get('form'), fields = get('fields'), result = get('result');
-    let answers = {}, identity = {};
-    const exclusive = ['None of these','I don’t know','We use none of these platforms','We assessed AI and chose to defer use','Our service requires no payment'];
-    let receipt = crypto.randomUUID();
-    let step = 0, busy = false;
-    function path() {
-      const branches = ['core','profile'];
-      if (answers.local && answers.local[0] < 3) branches.push('local');
-      if ((answers.goals || []).some(i => [1,2,3].includes(i))) branches.push('commerce');
-      if ((answers.size || [])[0] === 2) branches.push('enterprise');
-      return Object.keys(bank).filter(id => branches.includes(bank[id].branch));
-    }
-    const sessionKey = 'krsc-2027.2:' + location.pathname;
-    function saveProgress() {
-      try { sessionStorage.setItem(sessionKey, JSON.stringify({answers, identity, step, receipt})); } catch (_) {}
-    }
-    function clearProgress() {
-      try { sessionStorage.removeItem(sessionKey); } catch (_) {}
-    }
-    function restoreProgress() {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem(sessionKey));
-        if (!saved || !Number.isInteger(saved.step)) return false;
-        for (const [id, q] of Object.entries(bank)) {
-          const values = saved.answers[id];
-          if (Array.isArray(values) && values.length && values.every(i => Number.isInteger(i) && i >= 0 && i < q.options.length)) answers[id] = values;
-        }
-        for (const key of ['name','email','company']) if (typeof saved.identity?.[key] === 'string') identity[key] = saved.identity[key];
-        if (/^[0-9a-f-]{36}$/i.test(saved.receipt)) receipt = saved.receipt;
-        const route = path(), missing = route.findIndex(id => !answers[id]?.length);
-        step = Math.max(0, Math.min(saved.step, missing < 0 ? route.length : missing));
-        return true;
-      } catch (_) { return false; }
-    }
-    function make(tag, value) {
-      const el = document.createElement(tag);
-      if (value !== undefined) el.textContent = value;
-      return el;
-    }
-    function draw() {
-      const route = path(), id = route[step], q = bank[id];
-      fields.replaceChildren();
-      get('error').textContent = '';
-      get('section').textContent = q ? q.group : 'Your scorecard';
-      get('count').textContent = q ? (step < 5 ? 'Business profile · ' + (step + 1) + ' of 5' : 'Question ' + (step + 1) + ' of ' + route.length) : 'Final step';
-      get('progress').value = 100 * step / route.length;
-      get('next').textContent = q ? 'Continue →' : 'View my scorecard →';
-      const set = make('fieldset'), legend = make('legend',q ? q.label : 'Who is this scorecard for?');
-      legend.tabIndex = -1; set.append(legend); fields.append(set);
-      if (q) {
-        const multiple = ['multi','list'].includes(q.type);
-        set.append(make('p',multiple ? 'Select all that apply.' : 'Choose one answer.'));
-        q.options.forEach((label,i) => {
-          const row = make('label'), el = make('input');
-          row.className = 'krsc-option';
-          el.type = multiple ? 'checkbox' : 'radio'; el.name = 'choice'; el.value = i;
-          el.checked = (answers[id] || []).includes(i);
-          el.addEventListener('change',() => {
-            if (multiple && el.checked) set.querySelectorAll('input').forEach(other => {
-              if (other !== el && (exclusive.includes(label) || exclusive.includes(q.options[Number(other.value)]))) other.checked = false;
-            });
-            answers[id] = Array.from(set.querySelectorAll('input:checked'), n => Number(n.value));
-            saveProgress();
-            get('error').textContent = '';
-          });
-          row.append(el,make('span',label)); set.append(row);
-        });
-      } else {
-        set.append(make('p','This site stores your name, email and answers for assessment reporting. Your results appear here, and we automatically email a copy to the address below.'));
-        [['name','Your name','text','name',160],['email','Email address','email','email',254],['company','Company (optional)','text','organization',200]].forEach(([key,label,type,auto,max]) => {
-          const row=make('label',label), el=make('input');
-          row.className='krsc-contact'; el.name=key; el.type=type; el.autocomplete=auto; el.maxLength=max;
-          el.required=key!=='company'; el.value=identity[key] || '';
-          el.addEventListener('input',()=>{identity[key]=el.value;saveProgress();});
-          row.append(el); set.append(row);
-        });
-      }
-      saveProgress(); legend.focus({preventScroll:true}); form.scrollIntoView({block:'start'});
-    }
-    function start(){root.querySelector('.krsc-intro').hidden=true;form.hidden=false;draw();}
-    get('start').addEventListener('click',start);
-    if(restoreProgress()) start();
-    get('back').addEventListener('click',()=>{if(busy)return;if(step){step--;draw();}else{clearProgress();form.hidden=true;root.querySelector('.krsc-intro').hidden=false;get('start').focus();}});
-    async function send(body) {
-      body.append('nonce',root.dataset.nonce);body.append('receipt',receipt);
-      const response=await fetch(root.dataset.endpoint,{method:'POST',body,credentials:'same-origin'});
-      const data=await response.json();
-      if(!response.ok || !data.success)throw new Error(typeof data.data==='string'?data.data:'Could not save. Please try again.');
-      return data.data;
-    }
-    form.addEventListener('submit',async e=>{
-      e.preventDefault(); if(busy)return;
-      const route=path(), id=route[step];
-      if(id){if(!(answers[id]||[]).length){get('error').textContent='Choose an answer to continue.';return;}step++;draw();return;}
-      if(!form.reportValidity())return;
-      busy=true; get('next').disabled=true;get('next').textContent='Preparing your scorecard…';
-      const body=new FormData(form);body.append('action','krsc_submit');body.append('edition','2027.2');
-      route.forEach(key=>answers[key].forEach(i=>body.append('answers['+key+'][]',i)));
-      try{
-        result.innerHTML=await send(body);clearProgress();form.hidden=true;result.focus();result.scrollIntoView({block:'start'});
-        get('restart').addEventListener('click', () => {
-          clearProgress();
-          answers = {};
-          identity = {};
-          receipt = crypto.randomUUID();
-          step = 0;
-          form.reset();
-          result.replaceChildren();
-          start();
-        });
-        result.querySelectorAll('[data-print]').forEach(button=>button.addEventListener('click',()=>{
-          const reportWindow = window.open('', '_blank');
-          if (!reportWindow) {
-            button.insertAdjacentText('afterend', ' Allow pop-ups to open the printable report.');
-            return;
-          }
-          const doc = reportWindow.document;
-          doc.title = '2027 Digital Readiness Scorecard';
-          const sheet = doc.createElement('link');
-          sheet.rel = 'stylesheet';
-          sheet.href = root.dataset.printCss;
-          const paper = doc.createElement('main');
-          paper.append(doc.importNode(result.querySelector('.krsc-summary'), true));
-          if (button.dataset.print === 'full') {
-            const appendix = doc.importNode(result.querySelector('.krsc-appendix'), true);
-            appendix.open = true;
-            paper.append(appendix);
-          }
-          doc.body.append(paper);
-          sheet.onload = () => { reportWindow.focus(); reportWindow.print(); };
-          doc.head.append(sheet);
-        }));
-        result.querySelectorAll('[data-help]').forEach(button=>button.addEventListener('click',async()=>{
-          const value=button.dataset.help;get('offers').hidden=value!=='yes';get('choice').textContent=value==='no'?'Your full scorecard is available above.':'';
-          const choice=new FormData();choice.append('action','krsc_choice');choice.append('choice',value);
-          result.querySelectorAll('[data-help]').forEach(b=>b.disabled=true);
-          try{await send(choice);}catch(e){if(get('choice')) get('choice').textContent='Your preference could not be saved. You can try again.';}
-          finally{result.querySelectorAll('[data-help]').forEach(b=>b.disabled=false);}
-        }));
-      }catch(err){get('error').textContent=err.message;get('next').textContent='View my scorecard →';}
-      finally{busy=false;get('next').disabled=false;}
-    });
-  });
+(()=>{'use strict';
+const root=document.querySelector('.krsc[data-v2]');if(!root)return;
+const $=s=>root.querySelector(s),form=$('[data-form]'),box=$('[data-fields]'),next=$('[data-next]'),back=$('[data-back]'),error=$('[data-error]'),intro=$('.krsc-intro'),result=$('[data-result]');
+const {bank,pillars,endpoint,version,privacy,crm,preview}=JSON.parse($('.krsc-bank').textContent);
+let seen=new Set(),a={},pos=0,mode='questions',busy=false,editing=false,who={},receipt=crypto.randomUUID(),token='',nonce=root.dataset.nonce,started=Date.now();
+const store='scorecard:'+(preview?'preview':'live')+version+location.pathname,el=(tag,text,parent,cl)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(parent)parent.append(e);if(cl)e.className=cl;return e},btn=(text,p,fn)=>{const b=el('button',text,p);b.type='button';b.onclick=()=>{if(!busy)fn()};return b};
+function route(){const x=k=>a[k]?.[0]??-1,m=x('model'),g=a.goals||[],f={'':true,site:[0,1].includes(x('site')),local:[0,1,2].includes(x('local'))||g.includes(4),commerce:g.some(i=>[1,2,3].includes(i)),physical:[2,4].includes(m),services:[0,1,4].includes(m),digital:m===3,border:x('market')>=2,team:x('size')>0,aiUsed:x('uses')===0};return Object.keys(bank).filter(k=>f[bank[k].when]);}
+function save(){try{sessionStorage.setItem(store,JSON.stringify({a,pos,receipt,started,mode}))}catch{}}
+async function request(op,extra={},retry=true){const body=new URLSearchParams({action:'ds2',op,nonce,receipt,version,test:preview||'',...extra});const res=await fetch(endpoint,{method:'POST',body,cache:'no-store',credentials:'same-origin'});let json;try{json=await res.json()}catch{throw Error('The connection was interrupted. Your answers are still here. Please retry.')}
+ if(!json.success&&json.data==='refresh'&&retry){nonce=await request('nonce',{},false);return request(op,extra,false)}if(!json.success)throw Error(json.data||'Please retry.');return json.data;}
+const track=(event,extra={})=>{if(!preview)request('event',{event,...extra}).catch(()=>{})};
+function restore(d){a={};for(const [k,v] of Object.entries(d.a||{}))if(bank[k]&&Array.isArray(v)&&v.length&&v.every(i=>Number.isInteger(i)&&bank[k].options[i]!=null))a[k]=v;
+ if(d.receipt&&/^[a-f0-9-]{36}$/.test(d.receipt))receipt=d.receipt;started=d.started||Date.now();const r=route(),missing=r.findIndex(k=>!a[k]?.length);pos=Math.max(0,Math.min(Number(d.pos)||0,missing<0?r.length:missing));mode=pos>=r.length?'review':'questions';}
+function begin(){intro.hidden=true;result.hidden=true;form.hidden=false;track('start');draw()}
+function reset(){seen.clear();a={};who={};started=Date.now();receipt=crypto.randomUUID();mode='questions';editing=false;token='';pos=0;result.replaceChildren();history.replaceState(null,'',location.pathname+location.search);form.reset();begin()}
+function draw(){const r=route(),id=r[pos],q=bank[id];if(!q&&mode==='questions')mode='review';const asking=mode==='questions';box.replaceChildren();error.textContent='';back.disabled=false;
+ const title=asking?(pillars[q.group]?.[0]||'Business profile'):mode==='review'?'Review':'Your report';
+ $('[data-section]').textContent=title;$('[data-count]').textContent=asking?(pos<8?'Profile '+(pos+1)+' / 8':(pos+1)+' of '+r.length+' · '+(r.length-pos-1)+' left'):mode==='review'?'Check answers':'Final step';
+ $('[data-progress]').value=asking?100*pos/r.length:100;next.textContent=asking?(editing?'Save answer →':'Continue →'):mode==='review'?'Continue →':'View my scorecard →';
+ const fs=el('fieldset',null,box),heading=el('legend',asking?q.label:mode==='review'?'Review your answers':'Who is this scorecard for?',fs);heading.tabIndex=-1;
+ if(asking){const multi=q.type==='multi';el('p',multi?'Select all that apply.':q.type==='scale'?'Choose the closest match. An unknown answer affects coverage only.':'Choose one answer.',fs,'ds-hint');
+ if(q.options.length>12){const sel=el('select',null,fs);sel.setAttribute('aria-label',q.label);sel.add(new Option('Select an option',''));q.options.forEach((v,i)=>sel.add(new Option(v,String(i))));sel.value=a[id]?.[0]??'';sel.onchange=()=>{a[id]=sel.value===''?[]:[Number(sel.value)];error.textContent='';save()}}
+ else q.options.forEach((v,i)=>{const row=el('label',null,fs,'krsc-option'),input=el('input',null,row);input.type=multi?'checkbox':'radio';input.name='choice';input.value=i;input.checked=a[id]?.includes(i)||false;el('span',v,row);input.onchange=()=>{a[id]=Array.from(fs.querySelectorAll('input:checked'),x=>Number(x.value));error.textContent='';save()}});
+ if(q.group!=='profile'&&!seen.has(q.group)){seen.add(q.group);track('section',{group:q.group})}
+ }else if(mode==='review'){el('p','Change any answer before viewing your results. Some choices change which questions apply.',fs);let group,section;for(const [i,k] of r.entries()){const item=bank[k];if(group!==item.group){group=item.group;section=el('details',null,fs);el('summary',pillars[group]?.[0]||'Business profile',section)}const row=el('div',null,section,'ds-review');el('strong',item.label,row);el('p',a[k]?.map(n=>item.options[n]).join(', ')||'Unanswered',row);btn('Change',row,()=>{editing=true;pos=i;mode='questions';draw()}).setAttribute('aria-label','Change '+item.label)}}
+ else {el('p',preview?'Preview only. No email or CRM sync will be sent.':'Your results appear here. We store your contact details and responses for reporting and send one email with your private report.',fs);
+ for(const [k,label,type,auto] of [['name','Your name','text','name'],['email','Email address','email','email'],['company','Company (optional)','text','organization']]){const row=el('label',label,fs,'krsc-contact'),input=el('input',null,row);input.type=type;input.autocomplete=auto;input.required=k!=='company';input.maxLength=k==='email'?254:150;input.value=who[k]||'';input.oninput=()=>who[k]=input.value}
+ const consent=(k,text)=>{const row=el('label',null,fs,'krsc-option'),input=el('input',null,row);input.type='checkbox';input.checked=who[k]==='1';input.onchange=()=>who[k]=input.checked?'1':'0';el('span',text,row)};
+ consent('research','Include my answers in anonymous, grouped research about digital readiness. Optional.');if(crm&&!preview)consent('crm','Share my contact details and score with the consulting team through its CRM for follow-up. Optional.');if(privacy)el('a','Privacy policy',fs).href=privacy;}
+ const foot=el('div',null,box,'ds-row');btn('Save for later',foot,async()=>{try{const key=await request('draft',{answers:JSON.stringify(a),pos});const url=location.origin+location.pathname+'#resume='+key;const input=el('input',null,box);input.readOnly=true;input.value=url;input.setAttribute('aria-label','Private resume link');input.select();el('p','Keep this link private. It restores these answers for seven days without your contact details.',box);try{await navigator.clipboard.writeText(url);error.textContent='Resume link copied.'}catch{error.textContent='Copy the selected link to continue on another device.'}}catch(e){error.textContent=e.message}});btn('Start over',foot,()=>{if(confirm('Clear this attempt and begin again?'))reset()});
+ save();heading.focus({preventScroll:true});form.scrollIntoView({block:'start'});}
+back.onclick=()=>{if(busy)return;if(mode==='contact'||editing){mode='review';editing=false;pos=route().length}else if(pos){mode='questions';pos--}else{form.hidden=true;intro.hidden=false;$('[data-start]').focus();return}draw()};
+form.onsubmit=async e=>{e.preventDefault();if(busy)return;const r=route();if(mode==='questions'){if(r[pos]==='domain'&&a.site?.[0]===3&&[1,2,3].includes(a.domain?.[0])){error.textContent='Your profile says you have no online presence. Check your profile or choose the answer that reflects this.';return}if(!a[r[pos]]?.length){error.textContent='Choose an answer to continue.';return}for(const k of Object.keys(a))if(!r.includes(k))delete a[k];pos++;if(editing||pos>=r.length){const i=r.findIndex(k=>!a[k]?.length);pos=i<0?r.length:i;if(i<0){mode='review';editing=false}}draw();return}
+ if(mode==='review'){if(a.site?.[0]===3&&[1,2,3].includes(a.domain?.[0])){pos=r.indexOf('domain');editing=true;mode='questions';draw();error.textContent='Your profile says you have no online presence. Check your answer.';return}const i=r.findIndex(k=>!a[k]?.length);if(i>=0){pos=i;mode='questions'}else mode='contact';draw();return}
+ if(!form.reportValidity())return;for(const input of form.querySelectorAll('.krsc-contact input'))who[input.autocomplete==='organization'?'company':input.autocomplete]=input.value;busy=true;next.disabled=true;next.textContent='Preparing your scorecard…';try{show(await request('submit',{...who,answers:JSON.stringify(a),trap:form.querySelector('.krsc-trap').value,elapsed:Math.floor((Date.now()-started)/1000)}))}catch(e){error.textContent=e.message}finally{busy=false;next.disabled=false;next.textContent='View my scorecard →'}};
+function show(d){token=d.token;result.innerHTML=d.html;form.hidden=intro.hidden=true;result.hidden=false;try{sessionStorage.removeItem(store)}catch{}history.replaceState(null,'',location.pathname+location.search+'#report='+token);result.focus();result.scrollIntoView({block:'start'});result.querySelector('[data-restart]').onclick=reset;
+ result.querySelectorAll('[data-link]').forEach(link=>link.addEventListener('click',()=>{if(!preview)navigator.sendBeacon(endpoint,new URLSearchParams({action:'ds2',op:'click',token,event:link.dataset.link,version,nonce,receipt}))}));
+ result.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>{const all=Array.from(result.querySelectorAll('details')),before=all.map(x=>x.open);all.forEach(x=>x.open=true);root.classList.toggle('ds-short',b.dataset.print==='summary');window.print();root.classList.remove('ds-short');all.forEach((x,i)=>x.open=before[i])});
+ const pdf=result.querySelector('[data-pdf]');if(pdf)pdf.onclick=async()=>{pdf.disabled=true;try{const res=await fetch(endpoint,{method:'POST',body:new URLSearchParams({action:'ds2',op:'pdf',token,version,nonce,receipt,test:preview||''})});if(!res.ok||!res.headers.get('content-type')?.includes('application/pdf'))throw Error();const url=URL.createObjectURL(await res.blob()),link=el('a');link.href=url;link.download='Digital-readiness-2027.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch{pdf.textContent='PDF unavailable · use Print full report'}finally{pdf.disabled=false}};
+ if(location.hash.startsWith('#report=')&&d.download)pdf?.click();}
+$('[data-start]').onclick=begin;
+(async()=>{const hash=new URLSearchParams(location.hash.slice(1));try{if(hash.has('report')){const d=await request('view',{token:hash.get('report')});d.download=hash.has('pdf');show(d);return}if(hash.has('resume')){history.replaceState(null,'',location.pathname+location.search);restore(await request('resume',{token:hash.get('resume')}));begin();return}const s=sessionStorage.getItem(store);if(s){restore(JSON.parse(s));begin()}}catch(e){const note=el('p',e.message,intro,'ds-invalid');intro.prepend(note)}})();
 })();
